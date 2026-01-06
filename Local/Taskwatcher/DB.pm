@@ -159,6 +159,29 @@ package Local::Taskwatcher::DB;
         return $self;
     }
 
+    sub modify_time
+    {
+        my ($self, $taskname, $time_delta) = @_;
+        
+        my $task = $self->get_task($taskname);
+        
+        if(defined($task)) {
+            $task->add_delta_time($time_delta);
+            $self->write();
+            
+            my $action = $time_delta >= 0 ? "Added" : "Subtracted";
+            my $abs_delta = abs($time_delta);
+            print $self->{printer}->p($action . " " . $self->{printer}->p($self->{printer}->human_time($abs_delta)) . 
+                                      " to task: $taskname\n");
+            print $self->{printer}->p("New total time: " . 
+                                      $self->{printer}->p($self->{printer}->human_time($task->delta_time())) . "\n");
+        } else {
+            print $self->{printer}->p("Task not found: $taskname\n");
+        }
+        
+        return $self;
+    }
+
     sub status
     {
         my ($self, $taskname) = @_;
