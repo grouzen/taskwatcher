@@ -111,7 +111,8 @@ GetOptions("help|usage" => sub { pod2usage(-verbose => 2, -exitval => 0) },
            "s|status" => \$options->{status},
            "l|tasks-list" => \$options->{tasks_list},
            "c|commit" => \$options->{commit},
-           "m|modify-time=s" => \$options->{modify_time}
+           "m|modify-time=s" => \$options->{modify_time},
+           "daily" => \$options->{daily}
     );
 
 my $taskname = $ARGV[0];
@@ -157,6 +158,28 @@ if($options->{add}) {
         exit 1;
     }
 } elsif($options->{run}) {
+    # If --daily flag is set, create/use a daily subtask
+    if($options->{daily}) {
+        my ($day, $month, $year) = (localtime)[3, 4, 5];
+        $month++; # localtime returns 0-11 for months
+        $year += 1900; # localtime returns years since 1900
+        my $date_suffix = sprintf("%02d-%02d-%04d", $day, $month, $year);
+        my $daily_taskname = $taskname . '.' . $date_suffix;
+        
+        # Check if the daily task already exists
+        my $daily_task = $db->get_task($daily_taskname);
+        if(!defined($daily_task)) {
+            # Create the daily subtask if it doesn't exist
+            print $printer->p("Creating daily task: $daily_taskname\n");
+            $db->add_task($daily_taskname, "Daily task for $date_suffix");
+        } else {
+            print $printer->p("Daily task already exists: $daily_taskname\n");
+        }
+        
+        # Use the daily task name for running
+        $taskname = $daily_taskname;
+    }
+    
     my $task = $db->get_task($taskname);
 
     if(defined($task)) {
@@ -200,6 +223,7 @@ Options:
     -d, --delete                            Remove task.
         --descr=descr                       Set a description of the task.
     -r, --run                               Run task.
+        --daily                             Use with -r to create/run a daily subtask (format: task.dd-mm-yyyy).
     -s, --status                            Print status of the task.
     -l, --list-tasks                        Show all tasks.
     -m, --modify-time=time                  Modify task time (e.g., +10m, -1h, +1h30m).
