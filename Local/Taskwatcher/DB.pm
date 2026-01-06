@@ -55,16 +55,21 @@ package Local::Taskwatcher::DB;
     sub open
     { 
         my $self = shift;
-        my $yaml = YAML::Tiny->read($self->{file});
+        my $yaml;
+        
+        # Check if file exists before trying to read it
+        if(-e $self->{file}) {
+            $yaml = YAML::Tiny->read($self->{file});
+        }
 
         if(!defined($yaml)) {
             # Create a new yaml file if it doesn't exist.
             $yaml = YAML::Tiny->new();
             
             $yaml->[0]->{current} = '';
-            $self->add('create_new_db_file', 'task that created on first launch of the program');
+            $yaml->[0]->{tasks} = {};
 
-            return undef if !defined($yaml->write($self->file));
+            return undef if !defined($yaml->write($self->{file}));
         }
         
         $self->{yaml} = $yaml;

@@ -31,6 +31,9 @@
 use strict;
 use utf8;
 
+use FindBin qw($RealBin);
+use lib $RealBin;
+
 use File::Lockfile;
 
 use Pod::Usage;
