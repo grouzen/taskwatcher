@@ -194,27 +194,33 @@ package Local::Taskwatcher::DB;
         foreach my $taskname (keys(%{$tasks})) {
             my $task = $self->get_task($task_path . $taskname);
             
-            print $self->{printer}->p($taskname . "\n");
+            $self->_print_task_recursive($task, $task_path . $taskname, 0);
+        }
+    }
 
-            if(defined($task->get_descr)) {
-                print $self->{printer}->p("  description: " . $task->get_descr . "\n");
-            }
+    sub _print_task_recursive
+    {
+        my ($self, $task, $full_path, $indent_level) = @_;
+        
+        my $indent = '  ' x $indent_level;
+        my @path_parts = split(/\./, $full_path);
+        my $taskname = $path_parts[-1];
+        
+        print $self->{printer}->p($indent . $taskname . "\n");
 
-            print $self->{printer}->p("  time: " . $self->{printer}->p($self->{printer}->human_time($task->delta_time)) . "\n");
+        if(defined($task->get_descr)) {
+            print $self->{printer}->p($indent . "  description: " . $task->get_descr . "\n");
+        }
 
-            my $subtasks = $task->get_subtasks();
-            
-            if(scalar keys(%{$subtasks}) > 0) {
-                print "  subtasks: \n";
-                for my $subtask (keys(%{$subtasks})) {
-                    my $t = $self->get_task($task_path . $taskname . '.' . $subtask);
+        print $self->{printer}->p($indent . "  time: " . $self->{printer}->p($self->{printer}->human_time($task->delta_time)) . "\n");
 
-                    print $self->{printer}->p("    $subtask:\n");
-                    print $self->{printer}->p("        time: " . $self->{printer}->p($self->{printer}->human_time($t->delta_time)) . "\n");
-                    if(defined($t->get_descr)) {
-                        print $self->{printer}->p("        description: " . $t->get_descr . "\n");
-                    }
-                }
+        my $subtasks = $task->get_subtasks();
+        
+        if(scalar keys(%{$subtasks}) > 0) {
+            print $indent . "  subtasks: \n";
+            for my $subtask (keys(%{$subtasks})) {
+                my $t = $self->get_task($full_path . '.' . $subtask);
+                $self->_print_task_recursive($t, $full_path . '.' . $subtask, $indent_level + 2);
             }
         }
     }
