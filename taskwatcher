@@ -156,6 +156,7 @@ taskwatcher [options] [taskname]
 taskname format: foo.bar.baz(bar is a child of foo).
 
 Options:
+
     -h, --help, --usage                     Show this message.
     -a, --add                               Create task with a name=taskname
     -d, --delete                            Remove task.
