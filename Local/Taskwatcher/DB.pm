@@ -55,16 +55,21 @@ package Local::Taskwatcher::DB;
     sub open
     { 
         my $self = shift;
-        my $yaml = YAML::Tiny->read($self->{file});
+        my $yaml;
+        
+        # Check if file exists before trying to read it
+        if(-e $self->{file}) {
+            $yaml = YAML::Tiny->read($self->{file});
+        }
 
         if(!defined($yaml)) {
             # Create a new yaml file if it doesn't exist.
             $yaml = YAML::Tiny->new();
             
             $yaml->[0]->{current} = '';
-            $self->add('create_new_db_file', 'task that created on first launch of the program');
+            $yaml->[0]->{tasks} = {};
 
-            return undef if !defined($yaml->write($self->file));
+            return undef if !defined($yaml->write($self->{file}));
         }
         
         $self->{yaml} = $yaml;
@@ -154,6 +159,29 @@ package Local::Taskwatcher::DB;
         return $self;
     }
 
+    sub modify_time
+    {
+        my ($self, $taskname, $time_delta) = @_;
+        
+        my $task = $self->get_task($taskname);
+        
+        if(defined($task)) {
+            $task->add_delta_time($time_delta);
+            $self->write();
+            
+            my $action = $time_delta >= 0 ? "Added" : "Subtracted";
+            my $abs_delta = abs($time_delta);
+            print $self->{printer}->p($action . " " . $self->{printer}->p($self->{printer}->human_time($abs_delta)) . 
+                                      " to task: $taskname\n");
+            print $self->{printer}->p("New total time: " . 
+                                      $self->{printer}->p($self->{printer}->human_time($task->delta_time())) . "\n");
+        } else {
+            print $self->{printer}->p("Task not found: $taskname\n");
+        }
+        
+        return $self;
+    }
+
     sub status
     {
         my ($self, $taskname) = @_;
@@ -189,27 +217,33 @@ package Local::Taskwatcher::DB;
         foreach my $taskname (keys(%{$tasks})) {
             my $task = $self->get_task($task_path . $taskname);
             
-            print $self->{printer}->p($taskname . "\n");
+            $self->_print_task_recursive($task, $task_path . $taskname, 0);
+        }
+    }
 
-            if(defined($task->get_descr)) {
-                print $self->{printer}->p("  description: " . $task->get_descr . "\n");
-            }
+    sub _print_task_recursive
+    {
+        my ($self, $task, $full_path, $indent_level) = @_;
+        
+        my $indent = '  ' x $indent_level;
+        my @path_parts = split(/\./, $full_path);
+        my $taskname = $path_parts[-1];
+        
+        print $self->{printer}->p($indent . $taskname . "\n");
 
-            print $self->{printer}->p("  time: " . $self->{printer}->p($self->{printer}->human_time($task->delta_time)) . "\n");
+        if(defined($task->get_descr)) {
+            print $self->{printer}->p($indent . "  description: " . $task->get_descr . "\n");
+        }
 
-            my $subtasks = $task->get_subtasks();
-            
-            if(scalar keys(%{$subtasks}) > 0) {
-                print "  subtasks: \n";
-                for my $subtask (keys(%{$subtasks})) {
-                    my $t = $self->get_task($task_path . $taskname . '.' . $subtask);
+        print $self->{printer}->p($indent . "  time: " . $self->{printer}->p($self->{printer}->human_time($task->delta_time)) . "\n");
 
-                    print $self->{printer}->p("    $subtask:\n");
-                    print $self->{printer}->p("        time: " . $self->{printer}->p($self->{printer}->human_time($t->delta_time)) . "\n");
-                    if(defined($t->get_descr)) {
-                        print $self->{printer}->p("        description: " . $t->get_descr . "\n");
-                    }
-                }
+        my $subtasks = $task->get_subtasks();
+        
+        if(scalar keys(%{$subtasks}) > 0) {
+            print $indent . "  subtasks: \n";
+            for my $subtask (keys(%{$subtasks})) {
+                my $t = $self->get_task($full_path . '.' . $subtask);
+                $self->_print_task_recursive($t, $full_path . '.' . $subtask, $indent_level + 2);
             }
         }
     }

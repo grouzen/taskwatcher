@@ -31,6 +31,9 @@
 use strict;
 use utf8;
 
+use FindBin qw($RealBin);
+use lib $RealBin;
+
 use File::Lockfile;
 
 use Pod::Usage;
@@ -38,6 +41,35 @@ use Getopt::Long;
 
 use Local::Taskwatcher::DB;
 use Local::Taskwatcher::Printer qw(INFO SUCCESS ERROR);
+
+# Parse time delta string (e.g., +10m, -1h, +1h30m)
+sub parse_time_delta {
+    my ($time_str) = @_;
+    
+    return undef unless defined($time_str);
+    
+    my $sign = 1;
+    if($time_str =~ /^([+-])/) {
+        $sign = ($1 eq '+') ? 1 : -1;
+        $time_str =~ s/^[+-]//;
+    }
+    
+    my $seconds = 0;
+    
+    # Parse hours
+    if($time_str =~ /(\d+)h/) {
+        $seconds += $1 * 3600;
+    }
+    
+    # Parse minutes
+    if($time_str =~ /(\d+)m/) {
+        $seconds += $1 * 60;
+    }
+    
+    return undef if $seconds == 0;
+    
+    return $sign * $seconds;
+}
 
 # Format of the db file:
 # current: taskname
@@ -78,7 +110,9 @@ GetOptions("help|usage" => sub { pod2usage(-verbose => 2, -exitval => 0) },
            "r|run" => \$options->{run},
            "s|status" => \$options->{status},
            "l|tasks-list" => \$options->{tasks_list},
-           "c|commit" => \$options->{commit}
+           "c|commit" => \$options->{commit},
+           "m|modify-time=s" => \$options->{modify_time},
+           "daily" => \$options->{daily}
     );
 
 my $taskname = $ARGV[0];
@@ -115,7 +149,37 @@ if($options->{add}) {
     $db->set_descr($taskname, $options->{descr});
 } elsif($options->{remove}) {
     $db->remove_task($taskname);
+} elsif($options->{modify_time}) {
+    my $time_delta = parse_time_delta($options->{modify_time});
+    if(defined($time_delta)) {
+        $db->modify_time($taskname, $time_delta);
+    } else {
+        print $printer->p("Invalid time format. Use format like: +10m, -1h, +1h30m\n");
+        exit 1;
+    }
 } elsif($options->{run}) {
+    # If --daily flag is set, create/use a daily subtask
+    if($options->{daily}) {
+        my ($day, $month, $year) = (localtime)[3, 4, 5];
+        $month++; # localtime returns 0-11 for months
+        $year += 1900; # localtime returns years since 1900
+        my $date_suffix = sprintf("%02d-%02d-%04d", $day, $month, $year);
+        my $daily_taskname = $taskname . '.' . $date_suffix;
+        
+        # Check if the daily task already exists
+        my $daily_task = $db->get_task($daily_taskname);
+        if(!defined($daily_task)) {
+            # Create the daily subtask if it doesn't exist
+            print $printer->p("Creating daily task: $daily_taskname\n");
+            $db->add_task($daily_taskname, "Daily task for $date_suffix");
+        } else {
+            print $printer->p("Daily task already exists: $daily_taskname\n");
+        }
+        
+        # Use the daily task name for running
+        $taskname = $daily_taskname;
+    }
+    
     my $task = $db->get_task($taskname);
 
     if(defined($task)) {
@@ -153,13 +217,16 @@ taskwatcher [options] [taskname]
 taskname format: foo.bar.baz(bar is a child of foo).
 
 Options:
+
     -h, --help, --usage                     Show this message.
     -a, --add                               Create task with a name=taskname
     -d, --delete                            Remove task.
         --descr=descr                       Set a description of the task.
     -r, --run                               Run task.
+        --daily                             Use with -r to create/run a daily subtask (format: task.dd-mm-yyyy).
     -s, --status                            Print status of the task.
     -l, --list-tasks                        Show all tasks.
+    -m, --modify-time=time                  Modify task time (e.g., +10m, -1h, +1h30m).
     -v, --verbose                           Write more.
     
 =cut
